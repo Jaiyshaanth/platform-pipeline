@@ -1,0 +1,40 @@
+// =============================================================================
+// PLATFORM PIPELINE — BASELINE (sequential fan-out).
+//
+// This job builds the whole platform. It is the number that goes on the resume.
+// Right now it triggers each service one after another and waits. Five services
+// x ~8 minutes each = the X we are about to measure.
+// =============================================================================
+pipeline {
+  agent any
+
+  options {
+    timestamps()
+    timeout(time: 120, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '50'))
+  }
+
+  parameters {
+    string(name: 'TARGET_BRANCH', defaultValue: 'develop',
+           description: 'Which branch of each service to build')
+  }
+
+  stages {
+    stage('gateway-service')      { steps { buildService('gateway-service') } }
+    stage('auth-service')         { steps { buildService('auth-service') } }
+    stage('catalog-service')      { steps { buildService('catalog-service') } }
+    stage('order-service')        { steps { buildService('order-service') } }
+    stage('notification-service') { steps { buildService('notification-service') } }
+  }
+
+  post {
+    always {
+      echo "Platform build ${currentBuild.currentResult} in ${currentBuild.durationString}"
+    }
+  }
+}
+
+// A tiny helper so the five stages above stay readable.
+void buildService(String name) {
+  build job: "${name}/${params.TARGET_BRANCH}", wait: true, propagate: true
+}
